@@ -1,0 +1,99 @@
+{% macro confirm_card(title="Action", initial_count=0, initial_open=false) %}
+<div
+  class="card"
+  x-data='confirmCards({
+    title: {{ title | tojson }},
+    initialCount: {{ initial_count | tojson }},
+    initialOpen: {{ initial_open | tojson }}
+  })'
+  @click="toggle()"
+>
+  <h3 class="font-semibold text-gray-900">
+    <span x-text="title"></span>
+    (<span x-text="count"></span>)
+  </h3>
+
+  <div x-show="open" x-transition class="mt-2 text-sm text-gray-600" @click.stop>
+    <p>Details for <strong x-text="title"></strong>.</p>
+    <div class="mt-2 flex items-center gap-2">
+      <button type="button" @click="increment()" class="px-2 py-1 text-xs bg-indigo-50 text-indigo-700 rounded hover:bg-indigo-100">Add one</button>
+      <button type="button" @click="decrement()" class="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded hover:bg-gray-200">Remove one</button>
+    </div>
+    {{ caller() if caller is defined }}
+  </div>
+</div>
+{% endmacro %}
+
+{% macro slot_boundary(slot_name, items, empty_text="No active extensions render in this slot.") %}
+<div data-slot="{{ slot_name }}">
+  {% if items %}
+    <div class="{% if slot_name == 'dashboard.kpi' %}grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4{% elif slot_name == 'nav.sidebar' %}space-y-1{% else %}grid grid-cols-1 md:grid-cols-2 gap-4{% endif %}">
+      {% for item in items %}
+        {% if item.get("error") %}
+          <!-- Fault-Isolated Extension Error Boundary -->
+          <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 shadow-xs" data-extension-error="{{ item.get('extension_id') }}">
+            <div class="flex items-center justify-between font-semibold mb-1">
+              <span>{{ item.get("extension_name") }}</span>
+              <span class="px-2 py-0.5 rounded bg-red-100 text-red-700">Isolated Error</span>
+            </div>
+            <p class="text-red-700">Slot <code>{{ slot_name }}</code> failed cleanly without affecting the dashboard: {{ item.get("error") }}</p>
+          </div>
+        {% elif slot_name == 'nav.sidebar' %}
+          <a href="{{ item.get('href') or url_for('api.extensions_manager') }}"
+             class="flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+            <span>{{ item.get("title") }}</span>
+            {% if item.get("badge") %}
+              <span class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-indigo-100 text-indigo-700">{{ item.get("badge") }}</span>
+            {% endif %}
+          </a>
+        {% elif slot_name == 'dashboard.kpi' %}
+          <div class="bg-white rounded-xl border border-gray-100 p-4 shadow-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">{{ item.get("title") }}</span>
+              {% if item.get("badge") %}
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700">{{ item.get("badge") }}</span>
+              {% endif %}
+            </div>
+            <div class="mt-2 text-2xl font-bold text-gray-900">{{ item.get("value") if item.get("value") is not none else "Active" }}</div>
+            {% if item.get("subtitle") %}
+              <p class="mt-1 text-xs text-gray-500">{{ item.get("subtitle") }}</p>
+            {% endif %}
+          </div>
+        {% else %}
+          <div class="bg-white rounded-xl border border-gray-100 p-5 shadow-xs">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-semibold text-gray-900">{{ item.get("title") }}</h3>
+                {% if item.get("subtitle") %}
+                  <p class="text-xs text-gray-500 mt-0.5">{{ item.get("subtitle") }}</p>
+                {% endif %}
+              </div>
+              {% if item.get("badge") %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 whitespace-nowrap">{{ item.get("badge") }}</span>
+              {% endif %}
+            </div>
+            {% if item.get("body") %}
+              <p class="mt-3 text-xs text-gray-600 leading-relaxed">{{ item.get("body") }}</p>
+            {% endif %}
+            {% set slot_rows = item.get("items", []) %}
+            {% if slot_rows %}
+              <ul class="mt-3 divide-y divide-gray-100 border-t border-gray-100">
+                {% for row in slot_rows %}
+                  <li class="py-2 flex items-center justify-between text-xs">
+                    <span class="font-medium text-gray-800">{{ row.get("label") }}</span>
+                    <span class="text-gray-500">{{ row.get("meta") }}</span>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="rounded-xl border border-dashed border-gray-200 bg-gray-50/70 p-4 text-xs text-gray-500">
+      {{ empty_text }}
+    </div>
+  {% endif %}
+</div>
+{% endmacro %}

@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import slot_boundary %}
+
+{% block title %}Extension Manager - Airny{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"
+     x-data='extensionManager({
+        extensions: {{ extensions_list | tojson }},
+        logs: {{ recent_logs | tojson }}
+     })'>
+
+    <!-- Header -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <div>
+            <div class="flex items-center gap-2 text-xs text-indigo-600 font-semibold uppercase tracking-wider">
+                <span>Extension Manager</span>
+                <span>&middot;</span>
+                <span>{{ tenant.name }}</span>
+            </div>
+            <h1 class="text-2xl font-extrabold text-gray-900 mt-1">Modular Extensions &amp; Rule Engine</h1>
+            <p class="text-sm text-gray-500">Toggle extensions per tenant, configure schema-validated rules, and inspect live event bus executions.</p>
+        </div>
+        <a href="{{ url_for('api.dashboard') }}" class="inline-flex items-center px-4 py-2 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+            &larr; Back to Dashboard
+        </a>
+    </div>
+
+    <!-- Discovery Errors (Fault-Isolated Manifests) -->
+    {% if discovery_errors %}
+        <div role="alert" class="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            <div class="font-semibold mb-1">Isolated Manifest Discovery Warnings</div>
+            <ul class="list-disc pl-5 space-y-0.5">
+                {% for ext_dir, err in discovery_errors.items() %}
+                    <li><code class="font-mono">{{ ext_dir }}</code>: {{ err }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <!-- Dynamic Status / Error Banners -->
+    <template x-if="statusBanner">
+        <div role="status" aria-live="polite" class="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 flex items-center justify-between">
+            <span x-text="statusBanner"></span>
+            <button type="button" @click="statusBanner = ''" aria-label="Dismiss status message" class="font-bold text-green-600 hover:text-green-800">&times;</button>
+        </div>
+    </template>
+    <template x-if="errorBanner">
+        <div role="alert" aria-live="polite" class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 flex items-center justify-between">
+            <span x-text="errorBanner"></span>
+            <button type="button" @click="errorBanner = ''" aria-label="Dismiss error message" class="font-bold text-red-600 hover:text-red-800">&times;</button>
+        </div>
+    </template>
+
+    <!-- Discovered Extensions Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        <template x-for="ext in extensions" :key="ext.id">
+            <div class="bg-white rounded-2xl border border-gray-100 shadow-xs p-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-4">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h2 class="text-lg font-bold text-gray-900" x-text="ext.name"></h2>
+                                <span class="text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-600 font-mono" x-text="'v' + ext.version"></span>
+                            </div>
+                            <p class="mt-1 text-xs uppercase tracking-wider text-gray-400 font-semibold" x-text="ext.category"></p>
+                        </div>
+
+                        <!-- Toggle Switch -->
+                        <button type="button"
+                                role="switch"
+                                :aria-checked="ext.enabled.toString()"
+                                :aria-label="'Toggle ' + ext.name"
+                                @click="toggleExtension(ext)"
+                                :disabled="togglingId === ext.id"
+                                :class="ext.enabled ? 'bg-indigo-600' : 'bg-gray-200'"
+                                class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <span :class="ext.enabled ? 'translate-x-5' : 'translate-x-0'"
+                                  class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200"></span>
+                        </button>
+                    </div>
+
+                    <p class="mt-3 text-sm text-gray-600" x-text="ext.description"></p>
+
+                    <div class="mt-4 space-y-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[11px] font-semibold text-gray-400 uppercase mr-1">Events:</span>
+                            <template x-for="ev in ext.subscribed_events" :key="ev">
+                                <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-50 text-indigo-700" x-text="ev"></span>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[11px] font-semibold text-gray-400 uppercase mr-1">Slots:</span>
+                            <template x-for="slot in ext.slots" :key="slot">
+                                <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-gray-100 text-gray-700" x-text="slot"></span>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-6 pt-4 border-t border-gray-100 flex items-center justify-between">
+                    <span class="text-xs font-medium" :class="ext.enabled ? 'text-green-700' : 'text-gray-400'"
+                          x-text="ext.enabled ? 'Enabled for this tenant' : 'Disabled'"></span>
+                    <button type="button"
+                            @click="openConfigDrawer(ext)"
+                            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
+                        Configure Rules
+                    </button>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Named Slot: extension.settings -->
+    <div class="mb-8">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-3">Slot: <code>extension.settings</code></h2>
+        {{ slot_boundary("extension.settings", slots.get("extension.settings", []), "Enable an extension above to view its settings summary slot.") }}
+    </div>
+
+    <!-- Live Event Bus Simulator & Execution Logs -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-xs p-6">
+            <h2 class="text-base font-bold text-gray-900">Dispatch Test Event</h2>
+            <p class="text-xs text-gray-500 mt-1">Simulate a tenant event to test declarative rule evaluation and isolated handlers.</p>
+
+            <div class="mt-4 space-y-3">
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">Event Name</label>
+                    <select x-model="testEvent.event_name" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs bg-white">
+                        <option value="order.created">order.created</option>
+                        <option value="order.paid">order.paid</option>
+                        <option value="inventory.adjusted">inventory.adjusted</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">Order ID</label>
+                        <input type="text" x-model="testEvent.order_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">SKU</label>
+                        <input type="text" x-model="testEvent.sku" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">Amount</label>
+                        <input type="number" step="0.01" x-model="testEvent.amount" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">Remaining Stock</label>
+                        <input type="number" x-model="testEvent.remaining_stock" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs">
+                    </div>
+                </div>
+                <button type="button"
+                        @click="dispatchTestEvent"
+                        :disabled="dispatching"
+                        class="w-full py-2 px-4 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition">
+                    <span x-show="!dispatching">Dispatch Event</span>
+                    <span x-show="dispatching" style="display: none;">Running Bus...</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-gray-100 shadow-xs p-6">
+            <h2 class="text-base font-bold text-gray-900 mb-3">Recent Event &amp; Rule Execution Logs</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-500 uppercase">
+                            <th class="px-3 py-2 text-left font-semibold">Extension</th>
+                            <th class="px-3 py-2 text-left font-semibold">Event</th>
+                            <th class="px-3 py-2 text-left font-semibold">Status</th>
+                            <th class="px-3 py-2 text-left font-semibold">Rule Matches</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        <template x-if="logs.length === 0">
+                            <tr>
+                                <td colspan="4" class="px-3 py-6 text-center text-gray-400">No events dispatched yet for this tenant.</td>
+                            </tr>
+                        </template>
+                        <template x-for="log in logs" :key="log.id">
+                            <tr>
+                                <td class="px-3 py-2.5 font-mono text-gray-800" x-text="log.extension_id"></td>
+                                <td class="px-3 py-2.5 font-mono text-indigo-700" x-text="log.event_name"></td>
+                                <td class="px-3 py-2.5">
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-medium"
+                                          :class="log.status === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'"
+                                          x-text="log.status"></span>
+                                </td>
+                                <td class="px-3 py-2.5 text-gray-600">
+                                    <template x-if="log.rule_matches && log.rule_matches.length > 0">
+                                        <span x-text="log.rule_matches.map(r => r.message || r.rule_name).join(' | ')"></span>
+                                    </template>
+                                    <template x-if="!log.rule_matches || log.rule_matches.length === 0">
+                                        <span class="text-gray-400" x-text="log.error_message || 'No rule triggered'"></span>
+                                    </template>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide-over Rule Config Drawer (native top-layer dialog) -->
+    <dialog x-ref="configDrawer"
+            closedby="any"
+            aria-labelledby="drawer-title"
+            @close="onDrawerClosed()"
+            class="airny-drawer max-w-md w-full bg-white shadow-xl border-l border-gray-100 p-0 flex-col">
+        <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
+            <div>
+                <h1 id="drawer-title" class="text-lg font-bold text-gray-900" x-text="activeExtension ? activeExtension.name : ''"></h1>
+                <p class="text-xs text-gray-500">Schema-driven settings &amp; declarative rule thresholds</p>
+            </div>
+            <button type="button" autofocus @click="closeDrawer" aria-label="Close configuration drawer" class="text-gray-400 hover:text-gray-600 text-xl font-bold px-2">&times;</button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-6 space-y-5">
+            <template x-for="field in schemaEntries()" :key="field.key">
+                <div>
+                    <template x-if="field.type === 'boolean'">
+                        <label :for="'cfg-' + field.key" class="flex items-start gap-3 p-3 rounded-xl border border-gray-200 cursor-pointer">
+                            <input :id="'cfg-' + field.key" type="checkbox" x-model="draftConfig[field.key]" class="mt-0.5 h-4 w-4 text-indigo-600 rounded border-gray-300">
+                            <div>
+                                <div class="text-sm font-medium text-gray-900" x-text="field.title || field.key"></div>
+                                <div class="text-xs text-gray-500" x-text="field.description || ''"></div>
+                            </div>
+                        </label>
+                    </template>
+
+                    <template x-if="field.type !== 'boolean' && field.enum">
+                        <div>
+                            <label :for="'cfg-' + field.key" class="block text-sm font-medium text-gray-700 mb-1" x-text="field.title || field.key"></label>
+                            <select :id="'cfg-' + field.key" x-model="draftConfig[field.key]" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+                                <template x-for="opt in field.enum" :key="opt">
+                                    <option :value="opt" x-text="opt"></option>
+                                </template>
+                            </select>
+                            <p class="mt-1 text-xs text-gray-500" x-text="field.description || ''"></p>
+                        </div>
+                    </template>
+
+                    <template x-if="field.type !== 'boolean' && !field.enum">
+                        <div>
+                            <label :for="'cfg-' + field.key" class="block text-sm font-medium text-gray-700 mb-1" x-text="field.title || field.key"></label>
+                            <input :id="'cfg-' + field.key"
+                                   :type="(field.type === 'integer' || field.type === 'number') ? 'number' : 'text'"
+                                   :step="field.type === 'number' ? '0.1' : '1'"
+                                   :aria-invalid="fieldErrors[field.key] ? 'true' : 'false'"
+                                   x-model="draftConfig[field.key]"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                            <p class="mt-1 text-xs text-gray-500" x-text="field.description || ''"></p>
+                        </div>
+                    </template>
+
+                    <template x-if="fieldErrors[field.key]">
+                        <p role="alert" class="mt-1 text-xs text-red-600" x-text="fieldErrors[field.key]"></p>
+                    </template>
+                </div>
+            </template>
+        </div>
+
+        <div class="px-6 py-4 border-t border-gray-100 flex items-center justify-end gap-3 bg-gray-50">
+            <button type="button" @click="closeDrawer" class="px-4 py-2 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+                Cancel
+            </button>
+            <button type="button" @click="saveConfig" :disabled="saving" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50">
+                <span x-show="!saving">Save Configuration</span>
+                <span x-show="saving" style="display: none;">Saving...</span>
+            </button>
+        </div>
+    </dialog>
+</div>
+{% endblock %}

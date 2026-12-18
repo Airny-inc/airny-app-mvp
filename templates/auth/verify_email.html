@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}Verify Email - Airny{% endblock %}
+
+{% block content %}
+<div class="min-h-[75vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-md w-full bg-white p-8 rounded-2xl shadow-sm border border-gray-100"
+         x-data='otpVerification({
+            initialCooldown: {{ cooldown_remaining | tojson }},
+            cooldownTotal: {{ cooldown_total | tojson }},
+            verifyUrl: {{ url_for("auth.verify_email_otp_api") | tojson }},
+            resendUrl: {{ url_for("auth.resend_verification") | tojson }}
+         })'>
+        <div class="text-center mb-6">
+            <div class="mx-auto w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+            </div>
+            <h1 class="text-2xl font-extrabold text-gray-900">Verify your email</h1>
+            <p class="mt-2 text-sm text-gray-600">
+                We sent a 6-digit verification code and a direct verification link to
+                <span class="font-semibold text-gray-900">{{ current_user.email }}</span>.
+            </p>
+            <p class="mt-1 text-xs text-gray-400">
+                Codes expire in {{ expiry_minutes }} minutes.
+            </p>
+        </div>
+
+        <template x-if="errorMessage">
+            <div role="alert" aria-live="polite" class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700" x-text="errorMessage"></div>
+        </template>
+
+        <template x-if="successMessage">
+            <div role="status" aria-live="polite" class="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-xs font-medium text-green-700" x-text="successMessage"></div>
+        </template>
+
+        <form method="POST" action="{{ url_for('auth.verify_email') }}" @submit.prevent="submitOtp" class="space-y-4">
+            {{ form.hidden_tag() }}
+            <div>
+                <label for="otp_code" class="block text-sm font-medium text-gray-700 mb-1">6-Digit OTP Code</label>
+                <input
+                    id="otp_code"
+                    name="otp_code"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    autocorrect="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    enterkeyhint="done"
+                    placeholder="000000"
+                    x-model="otpCode"
+                    :aria-invalid="errorMessage ? 'true' : 'false'"
+                    @input="sanitizeOtp"
+                    class="w-full text-center tracking-[0.5em] text-2xl font-mono px-4 py-3 border border-gray-300 rounded-xl shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                >
+                {% if form.otp_code.errors %}
+                    <p class="mt-1 text-xs text-red-600">{{ form.otp_code.errors[0] }}</p>
+                {% endif %}
+            </div>
+
+            <button type="submit"
+                    :disabled="loading"
+                    class="w-full flex justify-center items-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition">
+                <span x-show="!loading">Verify with 6-Digit Code</span>
+                <span x-show="loading" style="display: none;">Verifying...</span>
+            </button>
+        </form>
+
+        <div class="mt-6 pt-5 border-t border-gray-100 flex items-center justify-between text-xs">
+            <span class="text-gray-500">Didn't receive the email?</span>
+            <button type="button"
+                    @click="resendCode"
+                    :disabled="cooldown > 0 || resending"
+                    class="font-semibold text-indigo-600 hover:text-indigo-800 disabled:text-gray-400 disabled:cursor-not-allowed">
+                <span x-show="cooldown === 0 && !resending">Resend code &amp; link</span>
+                <span x-show="resending" style="display: none;">Sending...</span>
+                <span x-show="cooldown > 0 && !resending" style="display: none;">
+                    Resend in <span x-text="cooldown"></span>s
+                </span>
+            </button>
+        </div>
+
+        <div class="mt-4 rounded-lg bg-gray-50 border border-gray-100 p-3 text-xs text-gray-500">
+            You can also verify immediately by clicking the signed link in your verification email.
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -2,12 +2,17 @@
 *.log
 *.pyc
 __pycache__
+*.db
+instance/
 
 # Environments 
-.env 
+.env
+.env.*
 .venv 
 env/ 
 venv/ 
 ENV/ 
 env.bak/ 
-venv.bak/ 
+venv.bak/
+tests/
+skills/

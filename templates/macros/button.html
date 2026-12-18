@@ -1,0 +1,15 @@
+{% macro button(title="Action", href="/", color="red") %}
+<div style="background:{{ color }};">
+    <a href="{{ href }}">{{ title }}</a>
+</div>
+
+<style>
+
+
+div>a {
+    color:white;
+}
+</style>
+{% endmacro %}
+
+

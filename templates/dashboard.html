@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import confirm_card, slot_boundary %}
+{% from "macros/button.html" import button %}
+
+{% block title %}Dashboard - Airny{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"
+     x-data='dashboardShell({
+        recentLogs: {{ recent_logs | tojson }},
+        sampleOrder: {{ sample_order | tojson }}
+     })'>
+
+    {% if current_user.is_authenticated and tenant %}
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <!-- Sidebar Shell (Named Slot: nav.sidebar) -->
+        <aside class="lg:col-span-3 space-y-6">
+            <div class="bg-white rounded-2xl border border-gray-100 shadow-xs p-5">
+                <div class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">Workspace</div>
+                <div class="font-bold text-gray-900 text-base">{{ tenant.name }}</div>
+                <div class="text-xs text-gray-500 mt-0.5">{{ tenant.category | replace('_', ' ') | title }} &middot; {{ tenant.currency }} &middot; {{ tenant.timezone }}</div>
+
+                <nav class="mt-5 space-y-1 border-t border-gray-100 pt-4">
+                    <a href="{{ url_for('api.dashboard') }}" class="flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium bg-indigo-50 text-indigo-700">
+                        <span>Overview</span>
+                    </a>
+                    
+                </nav>
+
+                <div class="mt-5 border-t border-gray-100 pt-4">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2">Extension Navigation</div>
+                    {{ slot_boundary("nav.sidebar", slots.get("nav.sidebar", []), "No sidebar extensions enabled.") }}
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Workspace Shell -->
+        <div class="lg:col-span-9 space-y-8">
+            <!-- Welcome Banner -->
+            <div class="bg-white rounded-2xl p-6 shadow-xs border border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                            Workspace Active
+                        </span>
+                        {% if current_user.email_verified %}
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">
+                                Verified Email
+                            </span>
+                        {% endif %}
+                    </div>
+                    <h1 class="text-2xl font-extrabold text-gray-900 tracking-tight">
+                        Welcome, {{ current_user.display_name }}!
+                    </h1>
+                    <p class="mt-1 text-sm text-gray-600">
+                        Signed in via {{ current_user.auth_provider }} ({{ current_user.email }}).
+                    </p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button type="button" @click="openOrderModal()"
+                            class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 shadow-xs transition">
+                        Inspect Sample Order
+                    </button>
+                    <a href="#"
+                       class="inline-flex items-center px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-lg text-sm font-medium hover:bg-indigo-100 transition">
+                        Manage Extensions
+                    </a>
+                </div>
+            </div>
+
+           
+
+           
+
+            
+
+                <template x-if="dispatchMessage">
+                    <div role="status" aria-live="polite" class="mb-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800" x-text="dispatchMessage"></div>
+                </template>
+                <template x-if="dispatchError">
+                    <div role="alert" aria-live="polite" class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800" x-text="dispatchError"></div>
+                </template>
+
+
+                <template x-if="recentLogs.length > 0">
+                    <div class="mt-5 pt-4 border-t border-gray-100">
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Recent Event Bus Activity</h3>
+                        <ul class="divide-y divide-gray-100 text-xs">
+                            <template x-for="log in recentLogs.slice(0, 5)" :key="log.id">
+                                <li class="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono font-medium text-gray-800" x-text="log.extension_id"></span>
+                                        <span class="font-mono text-indigo-700" x-text="log.event_name"></span>
+                                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-medium"
+                                              :class="log.status === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'"
+                                              x-text="log.status"></span>
+                                    </div>
+                                    <div class="text-gray-500">
+                                        <template x-if="log.rule_matches && log.rule_matches.length > 0">
+                                            <span x-text="log.rule_matches.map(r => r.message || r.rule_name).join(' | ')"></span>
+                                        </template>
+                                        <template x-if="!log.rule_matches || log.rule_matches.length === 0">
+                                            <span x-text="log.error_message || 'Executed (no rule triggered)'"></span>
+                                        </template>
+                                    </div>
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+            
+        </div>
+    </div>
+
+    <!-- Sample Order Detail Modal (native top-layer dialog) -->
+    <dialog x-ref="orderDialog"
+            closedby="any"
+            aria-labelledby="order-modal-title"
+            @close="orderModalOpen = false"
+            class="rounded-2xl max-w-lg w-full p-0 bg-white shadow-xl border border-gray-100 m-auto">
+        <div class="p-6">
+            <div class="flex items-center justify-between border-b border-gray-100 pb-3 mb-4">
+                <h1 id="order-modal-title" class="text-lg font-bold text-gray-900">Order #{{ sample_order.get("order_id", "1042") }} Simulator</h1>
+                <button type="button" @click="closeOrderModal()" aria-label="Close modal" class="text-gray-400 hover:text-gray-600 text-xl font-bold px-2">&times;</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                    <label for="sim-sku" class="block text-xs font-medium text-gray-600 mb-1">SKU</label>
+                    <input id="sim-sku" type="text" autofocus x-model="sampleOrder.sku" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs">
+                </div>
+                <div>
+                    <label for="sim-amount" class="block text-xs font-medium text-gray-600 mb-1">Amount ({{ tenant.currency }})</label>
+                    <input id="sim-amount" type="number" step="0.01" x-model="sampleOrder.amount" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs">
+                </div>
+                <div>
+                    <label for="sim-stock" class="block text-xs font-medium text-gray-600 mb-1">Remaining Stock</label>
+                    <input id="sim-stock" type="number" x-model="sampleOrder.remaining_stock" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs">
+                </div>
+            </div>
+            <div class="mt-5 flex items-center justify-end gap-3">
+                <button type="button" @click="closeOrderModal()" class="px-4 py-2 text-xs font-medium border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">Close</button>
+                <button type="button" @click="simulateOrderEvent" :disabled="dispatching" class="px-4 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50">
+                    Run Event Bus
+                </button>
+            </div>
+        </div>
+    </dialog>
+
+    {% else %}
+    <!-- Guest Mode Banner -->
+    <div class="bg-white rounded-2xl p-8 mb-8 shadow-sm border border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 mb-2">
+                Guest Mode
+            </span>
+            <h1 class="text-3xl font-extrabold text-gray-900 tracking-tight">
+                Welcome to Airny
+            </h1>
+            <p class="mt-2 text-gray-600">
+                Sign in with your email or Google to onboard your business workspace and unlock modular extensions.
+            </p>
+            <div class="mt-4 flex gap-3">
+                <a href="{{ url_for('auth.login') }}" class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 shadow-sm transition">
+                    Sign In
+                </a>
+                <a href="{{ url_for('auth.register') }}" class="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 bg-white rounded-lg text-sm font-medium hover:bg-gray-50 shadow-sm transition">
+                    Create Account
+                </a>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}
