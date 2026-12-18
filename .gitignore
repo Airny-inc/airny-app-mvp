@@ -16,3 +16,5 @@ env.bak/
 venv.bak/
 tests/
 skills/
+
+app.py
